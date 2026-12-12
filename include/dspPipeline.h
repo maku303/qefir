@@ -4,7 +4,6 @@
 #include "workerThread.h"
 
 
-extern std::atomic<bool> audioRunning;
 
 class DspManager : public WorkerThread {
 public:

@@ -14,10 +14,13 @@ constexpr uint8_t CORE_NUM_DSP_GPU_THREAD = 5;
 constexpr uint8_t CORE_NUM_DSP_GUI_THREAD = 6;
 
 constexpr int PRIORITY_AUDIO_IO = 50;
-constexpr int PRIORITY_MIDI_IO = 15;
 constexpr int PRIORITY_DSP = 40;
+constexpr int PRIORITY_MIDI_IO = 16;
+constexpr int PRIORITY_GUI = 15;
+
 
 constexpr size_t NUM_OF_VOICES = 16;
+constexpr size_t NUM_OF_FFT_POINTS = 1024;
 
 struct qefirParams
 {

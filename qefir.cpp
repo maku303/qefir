@@ -12,6 +12,7 @@
 #include "audioIO.h"
 #include "dspPipeline.h"
 #include "midiIO.h"
+#include "gui.h"
 
 extern std::atomic<bool> audioRunning;
 extern std::atomic<bool> g_record;
@@ -45,6 +46,8 @@ int main() {
     io.start();
     MidiIO midi(midiQueue, qefParams, CORE_NUM_DSP_MASTER_THREAD, PRIORITY_MIDI_IO);
     midi.start();
+    Gui imGui(CORE_NUM_DSP_GUI_THREAD, PRIORITY_GUI);
+    imGui.start();
 
     return 0;
 }

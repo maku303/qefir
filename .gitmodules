@@ -1,0 +1,6 @@
+[submodule "externals/glfw"]
+	path = externals/glfw
+	url = https://github.com/glfw/glfw
+[submodule "externals/pffft"]
+	path = externals/pffft
+	url = https://github.com/marton78/pffft

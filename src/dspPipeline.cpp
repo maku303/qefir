@@ -1,12 +1,18 @@
 #include "dspPipeline.h"
 #include "oscillator.h"
 #include "svf.h"
+#include "queue.h"
+#include "fft.h"
 
 using namespace std;
 
 std::atomic<bool> dspRunning(true);
 extern std::atomic<uint64_t> dspFrameTime;
+extern std::atomic<bool> audioRunning;
 std::chrono::time_point<std::chrono::high_resolution_clock> dspStart;
+
+
+SPSCQueue<FFTFrame, 64> fftAnal; 
 
 
 DspManager::DspManager(RingBuffer& rb, MidiQueue& midiQ, const qefirParams qefParams, const uint8_t coreId, const int priority):
@@ -35,10 +41,13 @@ void DspManager::run()
     alignas(16) float buffer128_osc_x4[qefParams.blockSize*4]{0};
     alignas(16) float buffer128_svf_x4[qefParams.blockSize*4]{0};
     alignas(16) float buffer128_outSt_x2[qefParams.blockSize*2]{0};
-    //alignas(16) float buffer128_4lane[qefParams.blockSize*4]{0};
+    
+    SPSCQueue<Frame<float, 4 * BLOCK_SIZE>, 2> fftPipeQ;
+
     Oscillator osc1_x4 = Oscillator(qefParams);
     Oscillator osc2FmMod_x4 = Oscillator(qefParams);
     SVF svfFilter_x4 = SVF(qefParams);
+    Fft fftAn = Fft(qefParams);
     //TODO
     //convert to array
     std::vector<int32_t> block;
@@ -62,6 +71,7 @@ void DspManager::run()
             std::cout<<"DspManager::run() - MIDI event("<<(int)ev.status<<" "<<(int)ev.data1<<" "<<(int)ev.data2<<"), sample in frame:"<<ev.sampleTime<<", DSP sample time:"<<dspFrameTime<<std::endl;
         }
         //INSERT PROCESSING GRAPH
+        //pipeline 1 - osc + filters
         osc2FmMod_x4.process(nullptr, 0, buffer128_fm_x4, qefParams.blockSize, midiVecFilt);
         osc1_x4.process(buffer128_fm_x4, qefParams.blockSize, buffer128_osc_x4, qefParams.blockSize, midiVecFilt);
         //svFilterx4
@@ -96,6 +106,9 @@ void DspManager::run()
         //if (++counter % 100 == 0) {
             //std::cout << "Blocks generated: " << counter << std::endl;
         //}
+        FFTFrame frame{};
+        fftAn.process(buffer128_svf_x4, qefParams.blockSize, frame.bins, qefParams.blockSize, midiVecFilt);
+        fftAnal.push(frame);
     }
     dspRunning.store(false);
 }
