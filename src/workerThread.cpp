@@ -57,6 +57,13 @@ void WorkerThread::setRealtimePriority(int priority)
 }
 
 void WorkerThread::setAffinity(int coreId) {
+    const long numCores = sysconf(_SC_NPROCESSORS_CONF);
+    if (coreId < 0 || coreId >= numCores) {
+        std::cerr << name_ << ": core " << coreId << " does not exist (cores 0-"
+                  << numCores - 1 << "), thread left unpinned" << std::endl;
+        return;
+    }
+
     cpu_set_t cpuset;
     CPU_ZERO(&cpuset);
     CPU_SET(coreId, &cpuset);
@@ -70,7 +77,7 @@ void WorkerThread::setAffinity(int coreId) {
     if (rc != 0) {
         std::cerr << name_
                     << ": affinity error = "
-                    << rc << std::endl;
+                    << rc << " (" << std::strerror(rc) << ")" << std::endl;
     } else {
         std::cout << name_
                     << " pinned to core "

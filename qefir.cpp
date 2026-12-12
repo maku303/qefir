@@ -46,8 +46,12 @@ int main() {
     io.start();
     MidiIO midi(midiQueue, qefParams, CORE_NUM_DSP_MASTER_THREAD, PRIORITY_MIDI_IO);
     midi.start();
-    Gui imGui(CORE_NUM_DSP_GUI_THREAD, PRIORITY_GUI);
+    Gui imGui(qefParams, CORE_NUM_DSP_GUI_THREAD, PRIORITY_GUI);
     imGui.start();
+
+    // Block here until shutdown (SIGINT or GUI window closed). Destructors then stop the threads.
+    while (audioRunning)
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
 
     return 0;
 }

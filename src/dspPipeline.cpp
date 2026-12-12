@@ -1,8 +1,8 @@
 #include "dspPipeline.h"
 #include "oscillator.h"
 #include "svf.h"
+#include <cstring>
 #include "queue.h"
-#include "fft.h"
 
 using namespace std;
 
@@ -12,7 +12,7 @@ extern std::atomic<bool> audioRunning;
 std::chrono::time_point<std::chrono::high_resolution_clock> dspStart;
 
 
-SPSCQueue<FFTFrame, 64> fftAnal; 
+SPSCQueue<AnalysisFrame, ANALYSIS_QUEUE_SIZE> analysisQ;
 
 
 DspManager::DspManager(RingBuffer& rb, MidiQueue& midiQ, const qefirParams qefParams, const uint8_t coreId, const int priority):
@@ -47,7 +47,6 @@ void DspManager::run()
     Oscillator osc1_x4 = Oscillator(qefParams);
     Oscillator osc2FmMod_x4 = Oscillator(qefParams);
     SVF svfFilter_x4 = SVF(qefParams);
-    Fft fftAn = Fft(qefParams);
     //TODO
     //convert to array
     std::vector<int32_t> block;
@@ -106,9 +105,10 @@ void DspManager::run()
         //if (++counter % 100 == 0) {
             //std::cout << "Blocks generated: " << counter << std::endl;
         //}
-        FFTFrame frame{};
-        fftAn.process(buffer128_svf_x4, qefParams.blockSize, frame.bins, qefParams.blockSize, midiVecFilt);
-        fftAnal.push(frame);
+        // analysis tap for the GUI (scope / FFT / spectrogram); non-blocking, drops if GUI lags
+        AnalysisFrame frame;
+        std::memcpy(frame.data, buffer128_svf_x4, sizeof(frame.data));
+        analysisQ.push(frame);
     }
     dspRunning.store(false);
 }
