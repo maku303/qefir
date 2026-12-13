@@ -1,8 +1,39 @@
+#include <ctime>
+#include <filesystem>
 #include <fstream>
 #include "audioIO.h"
 
 std::atomic<bool> audioRunning(true);
 std::atomic<bool> g_record{false};
+
+namespace {
+std::mutex recFileMtx;
+std::string recFile;
+
+// rec_YYYYMMDD_HHMMSS_mmm.wav from the given time; a counter is appended if the name is taken
+std::string makeRecordingFileName(std::chrono::system_clock::time_point t)
+{
+    const std::time_t tt = std::chrono::system_clock::to_time_t(t);
+    const int ms = int(std::chrono::duration_cast<std::chrono::milliseconds>(t.time_since_epoch()).count() % 1000);
+    std::tm tm{};
+    localtime_r(&tt, &tm);
+    char stamp[32];
+    std::strftime(stamp, sizeof(stamp), "%Y%m%d_%H%M%S", &tm);
+    char base[48];
+    std::snprintf(base, sizeof(base), "rec_%s_%03d", stamp, ms);
+
+    std::string name = std::string(base) + ".wav";
+    for (int i = 2; std::filesystem::exists(name); ++i)
+        name = std::string(base) + "_" + std::to_string(i) + ".wav";
+    return name;
+}
+} // namespace
+
+std::string recordingFileName()
+{
+    std::lock_guard<std::mutex> lock(recFileMtx);
+    return recFile;
+}
 extern std::atomic<bool> dspRunning;
 
 
@@ -191,9 +222,16 @@ void AudioCapture::run()
     h.dataSize = 0; // uzupełnisz później
     h.chunkSize = 36 + h.dataSize;
 
-    std::ofstream file("out.wav", std::ios::binary);
+    const std::string fileName = makeRecordingFileName(std::chrono::system_clock::now());
+    {
+        std::lock_guard<std::mutex> lock(recFileMtx);
+        recFile = fileName;
+    }
+    std::ofstream file(fileName, std::ios::binary);
+    if (!file)
+        std::cerr<<"AudioCapture::run() - cannot open "<<fileName<<" for writing"<<std::endl;
     file.write((char*)&h, sizeof(h));  
-    std::cout<<"AudioCapture::run() - started recording"<<std::endl;
+    std::cout<<"AudioCapture::run() - started recording to "<<fileName<<std::endl;
     while (g_record.load())
     {
         std::vector<int32_t> buffer = buffRec.pop();
@@ -205,6 +243,6 @@ void AudioCapture::run()
     h.chunkSize = 36 + h.dataSize;
     file.write((char*)&h, sizeof(h));
     file.close();
-    std::cout<<"AudioCapture::run() - stopped recording"<<std::endl;
+    std::cout<<"AudioCapture::run() - stopped recording, "<<fileName<<" ("<<h.dataSize<<" bytes)"<<std::endl;
     
 }

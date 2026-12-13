@@ -9,8 +9,13 @@
 #include <chrono>
 #include <condition_variable>
 #include <mutex>
+#include <string>
 #include "qefir.h"
 #include "workerThread.h"
+
+// File the current (or most recent) recording is written to; empty before the first recording.
+// Thread-safe; set by AudioCapture when a recording starts.
+std::string recordingFileName();
 
 // ========================== Ring Buffer ==========================
 class RingBuffer {
@@ -21,7 +26,12 @@ public:
     void push(const std::vector<int32_t>& blk);
     // consumer calls
     std::vector<int32_t> pop();
-    void notifyAll() {cv.notify_all();}
+    void notifyAll()
+    {
+        // take the lock so a waiter can't miss the wakeup between checking its predicate and sleeping
+        { std::lock_guard<std::mutex> lock(mtx); }
+        cv.notify_all();
+    }
 
 private:
     std::vector<std::vector<int32_t>> buffer;

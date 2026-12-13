@@ -6,11 +6,13 @@
 #include "gui.h"
 #include "fft.h"
 #include "queue.h"
+#include "audioIO.h"
 #include "imgui.h"
 #include "imgui_impl_glfw.h"
 #include "imgui_impl_opengl3.h"
 
 extern std::atomic<bool> audioRunning;
+extern std::atomic<bool> g_record;   // AudioIO tees output blocks to AudioCapture while set
 
 namespace {
 
@@ -327,6 +329,8 @@ void Gui::run()
 
         if (!ImGui::GetIO().WantTextInput && ImGui::IsKeyPressed(ImGuiKey_F, false))
             _frozen = !_frozen;
+        if (!ImGui::GetIO().WantTextInput && ImGui::IsKeyPressed(ImGuiKey_R, false))
+            g_record = !g_record;
 
         drawMainMenu();
         updateSpectrogram();   // keep the waterfall running even when its window is hidden
@@ -403,6 +407,41 @@ void Gui::drawMainMenu()
         ImGui::MenuItem("FFT analysis", nullptr, &_showSpectrum);
         ImGui::MenuItem("Spectrogram", nullptr, &_showSpectrogram);
         ImGui::EndMenu();
+    }
+    ImGui::Separator();
+
+    // recording: g_record can also be toggled by SIGUSR1, so track state from the flag itself
+    const bool recording = g_record.load();
+    if (recording && !_wasRecording)
+        _recStart = std::chrono::steady_clock::now();
+    _wasRecording = recording;
+    if (recording)
+    {
+        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.75f, 0.12f, 0.12f, 1.0f));
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.90f, 0.20f, 0.20f, 1.0f));
+        ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.60f, 0.08f, 0.08f, 1.0f));
+    }
+    if (ImGui::Button(recording ? "Stop recording (R)" : "Record (R)"))
+        g_record = !recording;
+    if (recording)
+        ImGui::PopStyleColor(3);
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("Records the ALSA output (4 ch, 32-bit PCM) to a new file\nrec_YYYYMMDD_HHMMSS_mmm.wav in the working directory.");
+    if (recording)
+    {
+        const float sec = std::chrono::duration<float>(std::chrono::steady_clock::now() - _recStart).count();
+        const bool blink = std::fmod(sec, 1.0f) < 0.5f;
+        const ImVec2 c(ImGui::GetCursorScreenPos().x + 7.0f, ImGui::GetCursorScreenPos().y + ImGui::GetTextLineHeight() * 0.5f + 1.0f);
+        if (blink)
+            ImGui::GetWindowDrawList()->AddCircleFilled(c, 5.0f, IM_COL32(240, 50, 50, 255));
+        ImGui::Dummy(ImVec2(14.0f, ImGui::GetTextLineHeight()));
+        ImGui::Text("%02d:%04.1f  %s", int(sec) / 60, std::fmod(sec, 60.0f), recordingFileName().c_str());
+    }
+    else
+    {
+        const std::string last = recordingFileName();
+        if (!last.empty())
+            ImGui::TextDisabled("saved %s", last.c_str());
     }
     ImGui::Separator();
     ImGui::Checkbox("Freeze (F)", &_frozen);

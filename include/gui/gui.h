@@ -1,5 +1,6 @@
 #pragma once
 #include <array>
+#include <chrono>
 #include <cstdint>
 #include <memory>
 #include <vector>
@@ -51,6 +52,8 @@ private:
     std::array<std::vector<float>, NUM_CH> _history;
     uint64_t _written{0};        // total samples appended per lane
     bool _frozen{false};
+    bool _wasRecording{false};
+    std::chrono::steady_clock::time_point _recStart;
     uint64_t _blocksReceived{0};
     float _blocksPerSec{0.0f};
 
